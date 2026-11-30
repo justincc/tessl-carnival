@@ -1,5 +1,6 @@
 import { palette } from './palette';
 import {
+  agentLook,
   archBounds,
   BOOTH_SIGN_HEIGHT,
   boothBounds,
@@ -26,6 +27,7 @@ import {
 } from './render';
 import {
   boothInReach,
+  createAgents,
   createVisitors,
   createWalker,
   findPath,
@@ -33,9 +35,11 @@ import {
   inputDirection,
   layoutMidway,
   pathToBooth,
+  roamTiles,
   strollTiles,
   toScreen,
   toTile,
+  updateAgent,
   updateVisitor,
   walk,
   type BoothSlot,
@@ -99,6 +103,8 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
   ];
   const strolls = strollTiles(map);
   const visitors = createVisitors(map, 9, Math.random);
+  const roams = roamTiles(map);
+  const agents = createAgents(map, 3, Math.random);
   const clouds: Cloud[] = Array.from({ length: 9 }, (_, i) => ({
     x: i / 9 + Math.random() * 0.08,
     y: Math.random(),
@@ -354,6 +360,11 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
         box: walkerBox(v),
         draw: () => drawWalker(ctx, v, visitorLook(v.look)),
       })),
+      ...agents.map((a) => ({
+        depth: a.x + a.y,
+        box: walkerBox(a),
+        draw: () => drawWalker(ctx, a, agentLook(a.look)),
+      })),
       {
         depth: playerDepth,
         box: walkerBox(player),
@@ -421,6 +432,7 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
     else player.walking = false;
 
     for (const visitor of visitors) updateVisitor(map, visitor, dt, Math.random, strolls);
+    for (const agent of agents) updateAgent(map, agent, dt, Math.random, roams);
 
     const reach = boothInReach(map, player);
     if (reach !== inReach) {

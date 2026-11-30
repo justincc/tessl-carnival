@@ -825,13 +825,35 @@ function person(
   ctx.beginPath();
   ctx.roundRect(x - 4, y - 16.5, 8, 9.5, 3);
   ctx.fill();
+  if (look.tie && !options.back) {
+    // A white collar under the jacket, with a dark tie down the middle.
+    poly(
+      ctx,
+      [
+        [x - 1.8, y - 16.5],
+        [x + 1.8, y - 16.5],
+        [x, y - 12],
+      ],
+      palette.cream,
+    );
+    stroke(
+      ctx,
+      [
+        [x, y - 16],
+        [x, y - 11.5],
+      ],
+      look.tie,
+      1,
+    );
+  }
+  const sleeve = look.sleeves ?? look.skin;
   stroke(
     ctx,
     [
       [x - 4, y - 15],
       [x - 5 - swing, y - 9],
     ],
-    look.skin,
+    sleeve,
     2,
   );
   stroke(
@@ -840,7 +862,7 @@ function person(
       [x + 4, y - 15],
       [x + 5 + swing, y - 9],
     ],
-    look.skin,
+    sleeve,
     2,
   );
   oval(ctx, x, y - 20.5, 4, 4, look.skin);
@@ -849,7 +871,19 @@ function person(
   if (options.back) ctx.arc(x, y - 20.8, 4.2, 0, Math.PI * 2);
   else ctx.arc(x, y - 21, 4.2, Math.PI * 1.05, Math.PI * 1.95);
   ctx.fill();
-  if (!options.back) {
+  if (!options.back && look.shades) {
+    oval(ctx, x - 1.5 + dir, y - 20.3, 1.3, 0.9, look.shades);
+    oval(ctx, x + 1.5 + dir, y - 20.3, 1.3, 0.9, look.shades);
+    stroke(
+      ctx,
+      [
+        [x - 1.5 + dir, y - 20.4],
+        [x + 1.5 + dir, y - 20.4],
+      ],
+      look.shades,
+      0.5,
+    );
+  } else if (!options.back) {
     oval(ctx, x - 1.5 + dir, y - 20.3, 0.6, 0.7, palette.ink);
     oval(ctx, x + 1.5 + dir, y - 20.3, 0.6, 0.7, palette.ink);
   }
@@ -1596,6 +1630,12 @@ export interface Look {
   shirt: string;
   pants: string;
   cap?: string;
+  /** Sleeve colour; bare arms when unset. */
+  sleeves?: string;
+  /** A collar and tie under the shirt, in this colour. */
+  tie?: string;
+  /** Sunglasses over the eyes, in this colour. */
+  shades?: string;
 }
 
 export function visitorLook(n: number): Look {
@@ -1614,6 +1654,19 @@ export const PLAYER_LOOK: Look = {
   pants: palette.pants[0],
   cap: palette.gold,
 };
+
+/** A Matrix agent: black suit, white collar, dark tie and sunglasses. */
+export function agentLook(n: number): Look {
+  return {
+    skin: palette.skins[(n * 2) % palette.skins.length],
+    hair: palette.hairs[1],
+    shirt: palette.suit,
+    pants: palette.suit,
+    sleeves: palette.suit,
+    tie: palette.shades,
+    shades: palette.shades,
+  };
+}
 
 export function drawWalker(ctx: Ctx, walker: Walker, look: Look, player = false, t = 0) {
   const p = toScreen(walker.x, walker.y);

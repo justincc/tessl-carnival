@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   boothInReach,
   canStand,
+  createAgents,
   createVisitors,
   createWalker,
   findPath,
@@ -13,6 +14,7 @@ import {
   seededRandom,
   toScreen,
   toTile,
+  updateAgent,
   updateVisitor,
   walk,
 } from './world';
@@ -179,5 +181,36 @@ describe('visitors', () => {
       expect(isBlocked(map, Math.floor(visitor.x), Math.floor(visitor.y))).toBe(false);
       expect(visitor.stride).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('agents', () => {
+  it('roam the whole park, grass included, without walking into anything', () => {
+    const map = layoutMidway(['water-cannon']);
+    const random = seededRandom(2);
+    const agents = createAgents(map, 3, random);
+    let onGrass = false;
+    for (let i = 0; i < 1800; i++) {
+      for (const agent of agents) {
+        updateAgent(map, agent, 1 / 30, random);
+        const tile = { x: Math.floor(agent.x), y: Math.floor(agent.y) };
+        expect(isBlocked(map, tile.x, tile.y)).toBe(false);
+        if (map.ground[tile.y * map.width + tile.x] === 'grass') onGrass = true;
+      }
+    }
+    expect(onGrass).toBe(true);
+    for (const agent of agents) expect(agent.stride).toBeGreaterThan(0);
+  });
+
+  it('cover more ground than visitors in the same time', () => {
+    const map = layoutMidway(['water-cannon']);
+    const agent = createAgents(map, 1, seededRandom(3))[0];
+    const visitor = createVisitors(map, 1, seededRandom(3))[0];
+    const random = seededRandom(4);
+    for (let i = 0; i < 1800; i++) {
+      updateAgent(map, agent, 1 / 30, random);
+      updateVisitor(map, visitor, 1 / 30, random);
+    }
+    expect(agent.stride).toBeGreaterThan(visitor.stride);
   });
 });

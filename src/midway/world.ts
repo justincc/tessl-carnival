@@ -11,6 +11,7 @@ export const TILE_H = 16;
 
 export const WALK_SPEED = 4.2;
 export const VISITOR_SPEED = 1.6;
+export const AGENT_SPEED = 2.4;
 export const WALKER_RADIUS = 0.3;
 /** How close, in tiles, the player must stand to a booth to play it. */
 export const BOOTH_REACH = 1.1;
@@ -512,4 +513,47 @@ export function updateVisitor(
   const tile = tiles[Math.floor(random() * tiles.length)];
   visitor.path = findPath(map, visitor, tile) ?? [];
   visitor.rest = 1;
+}
+
+/** Every open tile, grass included: agents roam the whole park, not just the paths. */
+export function roamTiles(map: MidwayMap): Point[] {
+  const tiles: Point[] = [];
+  for (let y = 0; y < map.height; y++) {
+    for (let x = 0; x < map.width; x++) {
+      if (!isBlocked(map, x, y)) tiles.push({ x, y });
+    }
+  }
+  return tiles;
+}
+
+/** Agents in black suits, dropped in at random spots around the park. */
+export function createAgents(map: MidwayMap, count: number, random: () => number): Visitor[] {
+  const tiles = roamTiles(map);
+  return Array.from({ length: count }, (_, look) => {
+    const tile = tiles[Math.floor(random() * tiles.length)];
+    return { ...createWalker({ x: tile.x + 0.5, y: tile.y + 0.5 }), rest: random(), look };
+  });
+}
+
+/**
+ * Agents never stroll: they march briskly to anywhere in the park, pause
+ * only for a moment, and set off again.
+ */
+export function updateAgent(
+  map: MidwayMap,
+  agent: Visitor,
+  dt: number,
+  random: () => number,
+  tiles = roamTiles(map),
+) {
+  if (agent.path.length > 0) {
+    if (followPath(agent, dt, AGENT_SPEED)) agent.rest = 0.3 + random() * 0.7;
+    return;
+  }
+  agent.walking = false;
+  agent.rest -= dt;
+  if (agent.rest > 0) return;
+  const tile = tiles[Math.floor(random() * tiles.length)];
+  agent.path = findPath(map, agent, tile) ?? [];
+  agent.rest = 0.5;
 }

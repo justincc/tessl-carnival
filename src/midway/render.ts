@@ -361,7 +361,7 @@ export function drawFrontHedge(ctx: Ctx, map: MidwayMap) {
   hedge(ctx, { x: map.avenueX + 2, y: h, w: map.width - map.avenueX - 3, h: 1 });
 }
 
-// ── Round things: tents, the big top, the carousel ────────────────────────
+// ── Round things: machine towers, the Source, the carousel ────────────────────────
 
 interface Stripes {
   a: string;
@@ -376,19 +376,12 @@ const RED: Stripes = {
   b: palette.cream,
   bShade: palette.creamShade,
 };
-const GOLD: Stripes = {
-  a: palette.gold,
-  aShade: palette.goldShade,
-  b: palette.cream,
-  bShade: palette.creamShade,
-};
 const BLUE: Stripes = {
   a: palette.blue,
   aShade: palette.blueShade,
   b: palette.cream,
   bShade: palette.creamShade,
 };
-const TENT_COLORS = [GOLD, BLUE, BLUE, RED] as const;
 
 function rimPoint(c: Pt, r: number, angle: number, z: number): Pt {
   return [c[0] + Math.cos(angle) * r * ISO_RX, c[1] + Math.sin(angle) * r * ISO_RY - z];
@@ -490,53 +483,121 @@ function knob(ctx: Ctx, x: number, y: number) {
   oval(ctx, x - 1, y - 1, 1.2, 1.2, palette.cream);
 }
 
-function roundTent(
+const MACHINE: Stripes = {
+  a: palette.machine,
+  aShade: palette.machineShade,
+  b: palette.machineLight,
+  bShade: palette.machine,
+};
+
+/** A repeatable pseudo-random number in [0, 1) for a column of code. */
+function noise(n: number): number {
+  const s = Math.sin(n * 127.1) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+/**
+ * Green code falling down the front of a cylinder: each column has a bright
+ * head and a fading tail of glyph dashes.
+ */
+function codeRain(ctx: Ctx, c: Pt, r: number, z: number, h: number, t: number, columns: number) {
+  const step = 4;
+  const rows = Math.floor(h / step);
+  for (let k = 0; k < columns; k++) {
+    const angle = ((k + 0.5) / columns) * Math.PI;
+    const speed = 6 + noise(k + c[0]) * 8;
+    const length = 4 + Math.floor(noise(k * 3.7 + c[1]) * 6);
+    const head = ((t * speed + noise(k * 9.1) * rows * 2) % (rows + length)) | 0;
+    const wide = Math.sin(angle) * 1.6 + 0.6;
+    for (let j = 0; j < length; j++) {
+      const row = head - j;
+      if (row < 0 || row >= rows) continue;
+      const [x, y] = rimPoint(c, r * 1.01, angle, z + h - row * step - step);
+      ctx.fillStyle = j === 0 ? palette.code : j < length / 2 ? palette.codeDim : palette.codeDark;
+      const glyph = noise(k * 31 + row * 7 + Math.floor(t * 3));
+      ctx.fillRect(x - wide / 2, y - 2.6, wide, glyph > 0.5 ? 2.6 : 1.4);
+    }
+  }
+}
+
+/** A glowing pod set into a tower wall, with someone asleep inside. */
+function pod(ctx: Ctx, x: number, y: number, size: number, glow: number) {
+  oval(ctx, x, y, size * 1.25, size * 1.6, palette.machineShade);
+  oval(ctx, x, y, size, size * 1.35, glow > 0 ? palette.pod : palette.podShade);
+  oval(ctx, x, y - size * 0.55, size * 0.32, size * 0.32, palette.podShade);
+}
+
+/** A machine tower: a dark drum of human pods under a spiked roof, wrapped in code. */
+function podTower(
   ctx: Ctx,
   cx: number,
   cy: number,
   r: number,
   wall: number,
   roof: number,
-  colors: Stripes,
   t: number,
-  flagColor: string = palette.gold,
+  podRows: number,
 ) {
   const c = at(cx, cy);
   oval(ctx, c[0] + 8, c[1] + 4, r * ISO_RX * 1.15, r * ISO_RY * 1.15, palette.shadow);
-  cylinder(ctx, c, r, 0, wall, colors);
-  // The door, with its curtains tied back.
-  const door: Pt[] = [];
-  for (let i = 0; i <= 6; i++)
-    door.push(rimPoint(c, r, lerp(Math.PI / 2 - 0.24, Math.PI / 2 + 0.24, i / 6), 0));
-  const top = rimPoint(c, r, Math.PI / 2, wall * 0.85);
-  poly(
-    ctx,
-    [...door, [door[6][0], top[1] + 6], [top[0], top[1]], [door[0][0], top[1] + 6]],
-    palette.opening,
-  );
-  stroke(ctx, [door[0], [door[0][0] + 2, top[1] + 8], [top[0], top[1]]], palette.gold, 2);
-  stroke(ctx, [door[6], [door[6][0] - 2, top[1] + 8], [top[0], top[1]]], palette.gold, 2);
-
-  scallopRing(ctx, c, r * 1.02, wall, 10, 3, [colors.a, colors.b]);
-  dome(ctx, c, r * 1.12, wall, roof, colors);
-  scallopRing(ctx, c, r * 1.12, wall, 12, 4, [colors.a, colors.b]);
-  ringFlags(ctx, c, r * 1.05, wall + 2, t);
+  cylinder(ctx, c, r, 0, wall, MACHINE, 20);
+  codeRain(ctx, c, r, 0, wall, t, 14);
+  for (let row = 0; row < podRows; row++) {
+    const z = (wall * (row + 0.6)) / (podRows + 0.2);
+    for (let k = 0; k < 6; k++) {
+      const angle = ((k + 0.5 + (row % 2) * 0.5) / 6.5) * Math.PI;
+      const [x, y] = rimPoint(c, r * 1.02, angle, z);
+      pod(ctx, x, y, 2.2, Math.sin(t * 2 + k * 1.7 + row * 2.3 + cx));
+    }
+  }
+  // Cables hanging from the eaves.
+  for (let k = 0; k < 7; k++) {
+    const angle = 0.2 + (k / 6) * (Math.PI - 0.4);
+    const top = rimPoint(c, r * 1.08, angle, wall + 2);
+    const bottom = rimPoint(c, r * 1.08, angle, wall * 0.45 + (k % 3) * 4);
+    ctx.strokeStyle = palette.machineShade;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(top[0], top[1]);
+    ctx.quadraticCurveTo(top[0] + 3, (top[1] + bottom[1]) / 2, bottom[0], bottom[1]);
+    ctx.stroke();
+  }
+  dome(ctx, c, r * 1.12, wall, roof, MACHINE, 0, 12);
+  // A ring of green lights round the eaves, chasing each other.
+  for (let i = 0; i < 12; i++) {
+    const angle = 0.1 + (i / 11) * (Math.PI - 0.2);
+    const p = rimPoint(c, r * 1.12, angle, wall);
+    const lit = Math.sin(t * 5 - i * 0.8) > 0.3;
+    oval(ctx, p[0], p[1], 1.4, 1.4, lit ? palette.code : palette.codeDark);
+  }
+  // An antenna with a pulsing beacon.
   const apex = c[1] - wall - roof;
-  knob(ctx, c[0], apex);
-  flag(ctx, c[0], apex - 2, t, flagColor);
+  stroke(
+    ctx,
+    [
+      [c[0], apex],
+      [c[0], apex - 14],
+    ],
+    palette.machineLight,
+    1.4,
+  );
+  const pulse = (Math.sin(t * 3 + cx) + 1) / 2;
+  ctx.globalAlpha = 0.25 + pulse * 0.35;
+  oval(ctx, c[0], apex - 14, 4 + pulse * 3, 4 + pulse * 3, palette.code);
+  ctx.globalAlpha = 1;
+  oval(ctx, c[0], apex - 14, 2, 2, palette.code);
 }
 
-function bigTop(ctx: Ctx, prop: Prop, t: number) {
+/** The Source: the biggest machine tower, with a second ring of lights. */
+function source(ctx: Ctx, prop: Prop, t: number) {
   const cx = prop.x + prop.w / 2;
   const cy = prop.y + prop.h / 2;
-  roundTent(ctx, cx, cy, 1.9, 38, 46, RED, t, palette.red);
+  podTower(ctx, cx, cy, 1.9, 40, 46, t, 3);
   const c = at(cx, cy);
-  // A second ring of bunting, and gold lights round the wall.
-  ringFlags(ctx, c, 1.5, 38 + 22, t, 12);
-  for (let i = 0; i < 9; i++) {
-    const angle = 0.2 + (i / 8) * (Math.PI - 0.4);
-    const p = rimPoint(c, 1.92, angle, 10);
-    oval(ctx, p[0], p[1], 1.4, 1.4, Math.sin(t * 4 + i) > 0 ? palette.gold : palette.cream);
+  for (let i = 0; i < 10; i++) {
+    const angle = 0.2 + (i / 9) * (Math.PI - 0.4);
+    const p = rimPoint(c, 1.2, angle, 40 + 22);
+    oval(ctx, p[0], p[1], 1.2, 1.2, Math.sin(t * 4 + i) > 0 ? palette.code : palette.codeDim);
   }
 }
 
@@ -644,93 +705,109 @@ function carousel(ctx: Ctx, prop: Prop, t: number) {
 
 // ── Square things ─────────────────────────────────────────────────────────
 
-/** A tent with a ridged roof running along the x axis. */
-function peakedTent(ctx: Ctx, prop: Prop, t: number) {
-  const colors = prop.variant % 2 === 0 ? BLUE : RED;
-  const x0 = prop.x + 0.2;
-  const x1 = prop.x + prop.w - 0.2;
-  const y0 = prop.y + 0.25;
-  const y1 = prop.y + prop.h - 0.25;
-  const ym = (y0 + y1) / 2;
-  const wall = 24;
-  const roof = 26;
-  const eave = 0.18;
-
-  poly(ctx, rectPoints({ x: x0 + 0.3, y: y0 + 0.3, w: x1 - x0, h: y1 - y0 }), palette.shadow);
-  // The back of the roof, mostly hidden behind the front.
-  poly(
-    ctx,
-    [
-      at(x0 - 0.1, y0 - eave, wall - 3),
-      at(x1 + 0.1, y0 - eave, wall - 3),
-      at(x1 + 0.1, ym, wall + roof),
-      at(x0 - 0.1, ym, wall + roof),
-    ],
-    colors.aShade,
-  );
-
-  // The gable end, striped up to the roof line.
-  const strips = 10;
-  const half = (y1 - y0) / 2;
-  const height = (y: number) => wall + roof * (1 - Math.abs(y - ym) / half);
-  for (let i = 0; i < strips; i++) {
-    const ya = lerp(y1, y0, i / strips);
-    const yb = lerp(y1, y0, (i + 1) / strips);
-    const points: Pt[] = [at(x1, ya, 0), at(x1, yb, 0), at(x1, yb, height(yb))];
-    if ((ya - ym) * (yb - ym) < 0) points.push(at(x1, ym, height(ym)));
-    points.push(at(x1, ya, height(ya)));
-    poly(ctx, points, i % 2 === 0 ? colors.aShade : colors.bShade);
-  }
-  stripedWall(ctx, { x: x0, y: y1 }, { x: x1, y: y1 }, 0, wall, 14, [colors.a, colors.b]);
-  // The entrance, on the gable end.
-  const door = [
-    at(x1, ym + 0.35, 0),
-    at(x1, ym - 0.35, 0),
-    at(x1, ym - 0.2, wall * 0.8),
-    at(x1, ym, wall * 0.95),
-    at(x1, ym + 0.2, wall * 0.8),
+/** One payphone box, `ring` from 0 (quiet) to 1 (ringing hard). */
+function phoneBox(ctx: Ctx, x: number, y: number, t: number, ring: number) {
+  const s = 0.62;
+  const h = 34;
+  const shake = ring > 0 ? Math.sin(t * 60) * ring * 0.6 : 0;
+  poly(ctx, rectPoints({ x: x + 0.15, y: y + 0.15, w: s, h: s }), palette.shadow);
+  ctx.save();
+  ctx.translate(shake, 0);
+  box(ctx, x, y, s, s, 0, h, palette.machine, palette.machine, palette.machineShade);
+  // Glass panes on the two faces we can see, with the phone on the back wall.
+  const panes = [
+    { a: { x: x + 0.07, y: y + s }, b: { x: x + s - 0.07, y: y + s } },
+    { a: { x: x + s, y: y + s - 0.07 }, b: { x: x + s, y: y + 0.07 } },
   ];
-  poly(ctx, door, palette.opening);
-  stroke(ctx, [door[0], door[4], door[3]], palette.gold, 1.6);
-  stroke(ctx, [door[1], door[2], door[3]], palette.gold, 1.6);
-
-  // The front of the roof.
-  const roofStrips = 12;
-  for (let i = 0; i < roofStrips; i++) {
-    const xa = lerp(x0 - 0.1, x1 + 0.1, i / roofStrips);
-    const xb = lerp(x0 - 0.1, x1 + 0.1, (i + 1) / roofStrips);
+  panes.forEach(({ a, b }, side) => {
     poly(
       ctx,
-      [
-        at(xa, y1 + eave, wall - 3),
-        at(xb, y1 + eave, wall - 3),
-        at(xb, ym, wall + roof),
-        at(xa, ym, wall + roof),
-      ],
-      i % 2 === 0 ? colors.a : colors.b,
+      [at(a.x, a.y, 4), at(b.x, b.y, 4), at(b.x, b.y, h - 6), at(a.x, a.y, h - 6)],
+      side ? palette.codeDark : palette.machineLight,
     );
-  }
+    stroke(
+      ctx,
+      [
+        at(lerp(a.x, b.x, 0.3), lerp(a.y, b.y, 0.3), 8),
+        at(lerp(a.x, b.x, 0.55), lerp(a.y, b.y, 0.55), h - 10),
+      ],
+      palette.codeDim,
+      0.8,
+    );
+  });
+  const phone = at(x + s * 0.5, y + s * 0.5, 18);
+  ctx.fillStyle = palette.metalShade;
+  ctx.fillRect(phone[0] - 2, phone[1] - 4, 4, 6);
+  const lift = ring > 0.5 ? Math.sin(t * 40) * 1.2 : 0;
+  ctx.fillStyle = palette.shades;
+  ctx.fillRect(phone[0] - 3, phone[1] - 6 - lift, 6, 1.6);
+  box(
+    ctx,
+    x - 0.04,
+    y - 0.04,
+    s + 0.08,
+    s + 0.08,
+    h,
+    3,
+    palette.machineLight,
+    palette.machine,
+    palette.machineShade,
+  );
+  // A lit panel over the door.
   poly(
     ctx,
     [
-      at(x1 + 0.1, y1 + eave, wall - 3),
-      at(x1 + 0.1, ym, wall + roof),
-      at(x1 + 0.1, ym, wall + roof - 2),
-      at(x1 + 0.1, y1 + eave, wall - 5),
+      at(x + 0.08, y + s + 0.04, h - 4),
+      at(x + s - 0.08, y + s + 0.04, h - 4),
+      at(x + s - 0.08, y + s + 0.04, h + 1),
+      at(x + 0.08, y + s + 0.04, h + 1),
     ],
-    colors.aShade,
+    ring > 0 ? palette.code : palette.codeDim,
   );
-  scallops(ctx, { x: x0 - 0.1, y: y1 + eave }, { x: x1 + 0.1, y: y1 + eave }, wall - 3, 12, 3, [
-    colors.a,
-    colors.b,
-  ]);
-  const eaveLine: Pt[] = [];
-  for (let i = 0; i <= 16; i++) eaveLine.push(at(lerp(x0, x1, i / 16), y1 + eave, wall - 7));
-  flags(ctx, eaveLine, t, 3.5, prop.x);
-  const ridgeFront = at(x1 + 0.1, ym, wall + roof);
-  const ridgeBack = at(x0 - 0.1, ym, wall + roof);
-  flag(ctx, ridgeBack[0], ridgeBack[1], t, palette.gold);
-  flag(ctx, ridgeFront[0], ridgeFront[1], t + 1, palette.red);
+  ctx.restore();
+  if (ring > 0) {
+    // Rings of sound spreading out from the top.
+    const top = at(x + s / 2, y + s / 2, h + 10);
+    ctx.strokeStyle = palette.code;
+    ctx.lineWidth = 1.2;
+    for (let i = 0; i < 3; i++) {
+      const spread = ((t * 1.5 + i / 3) % 1) * 10 + 3;
+      ctx.globalAlpha = ring * (1 - spread / 13);
+      ctx.beginPath();
+      ctx.arc(top[0], top[1], spread, Math.PI * 1.15, Math.PI * 1.85);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
+/** A row of payphones on a concrete pad: one of them is always the way out. */
+function payphones(ctx: Ctx, prop: Prop, t: number) {
+  const x0 = prop.x + 0.3;
+  const x1 = prop.x + prop.w - 0.3;
+  const y0 = prop.y + 0.5;
+  const y1 = prop.y + prop.h - 0.5;
+  box(
+    ctx,
+    x0,
+    y0,
+    x1 - x0,
+    y1 - y0,
+    0,
+    2,
+    palette.concrete,
+    palette.concreteShade,
+    palette.concreteShade,
+  );
+  const count = 3;
+  // The ringing moves along the row every few seconds.
+  const ringing = Math.floor(t / 4 + prop.variant) % count;
+  const burst = Math.max(0, Math.sin(t * Math.PI));
+  const ym = (y0 + y1) / 2 - 0.31;
+  for (let i = 0; i < count; i++) {
+    const x = lerp(x0 + 0.2, x1 - 0.82, i / (count - 1));
+    phoneBox(ctx, x, ym, t, i === ringing ? burst : 0);
+  }
 }
 
 function wheel(ctx: Ctx, x: number, y: number, r: number) {
@@ -1790,23 +1867,11 @@ export function drawFloaters(ctx: Ctx, floaters: readonly Floater[]) {
 export function drawProp(ctx: Ctx, prop: Prop, t: number) {
   switch (prop.kind) {
     case 'big-top':
-      return bigTop(ctx, prop, t);
-    case 'round-tent': {
-      const colors = TENT_COLORS[prop.variant % TENT_COLORS.length];
-      return roundTent(
-        ctx,
-        prop.x + prop.w / 2,
-        prop.y + prop.h / 2,
-        1.55,
-        30,
-        34,
-        colors,
-        t,
-        prop.variant % 2 ? palette.blue : palette.gold,
-      );
-    }
+      return source(ctx, prop, t);
+    case 'round-tent':
+      return podTower(ctx, prop.x + prop.w / 2, prop.y + prop.h / 2, 1.55, 32, 34, t, 2);
     case 'peaked-tent':
-      return peakedTent(ctx, prop, t);
+      return payphones(ctx, prop, t);
     case 'ferris-wheel':
       return ferrisWheel(ctx, prop, t);
     case 'carousel':
